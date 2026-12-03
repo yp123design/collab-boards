@@ -1,0 +1,13 @@
+{
+  "name": "collab-boards",
+  "displayName": "决策看板 & 协同白板",
+  "version": "3.0.0",
+  "description": "一主一图·零双写的 AI 上下文管理与多线协同套件：决策看板 v3.0（冷热分层省 Token + 状态置前 + 隐藏目录轨迹锚点）+ 协同白板 v3.0（PreToolUse 防撞车硬门禁 + 跨线自动路由 INBOX 与 CR 先后协同 + worktree 隔离 + 按模块归属导出功能说明书）。",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "帮我为当前项目新建一份 v3.0 决策看板，并登记任务线",
+    "帮我开启多任务线协同（初始化 SHARED/OWNERSHIP.md 与收件箱）",
+    "为 A线 创建一个独立的 git worktree 工作区防止抢占",
+    "按模块归属导出各任务线的《功能与变更说明书》（含跨线协改）"
+  ]
+}
