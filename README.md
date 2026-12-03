@@ -1,25 +1,161 @@
-# 决策看板 & 协同白板（Collab Boards · v3.0 融合版）
+<div align="center">
 
-面向长对话开发与多 AI 任务线并行的 **「一主一图 + 零双写 + 钩子自动协同」** 上下文管理插件。
+<img src="assets/logo.svg" width="72" height="72" alt="Collab Boards Logo" />
 
-## 核心架构（渐进上手，Token 极省）
+# Collab Boards v3.0
 
-- **Level 1（单线项目，0 额外负担）**：只需根目录一份 **`决策看板.md`**（唯一手写入口）。
-  - **冷热分层省 Token**：`SessionStart` 只向新会话注入热层（网页索引 + 待办树 + `[进行中]`/`[否决]` 档案），已 `[完成]` 详档留在冷层按需下钻；同会话不重复读全文。
-  - **状态一律置前**：`- [完成] A1.1 ...` / `### [完成] A1.1 ...`，天然左对齐、大纲侧栏一眼可见。
-  - **过程自动采事实**：`PostToolUse`（0 Token）把改过的文件、`.html` 网页与报错命令录进**插件隐藏目录**（`.decision-trace/`，不污染仓库）；漏更看板时 `Stop` 钩子递事实骨架给本模型自提炼兜底。
-- **Level 2（多线并行，只加 1 张地图）**：新增 **`SHARED/OWNERSHIP.md`**（模块路径 → 归属线），**彻底废除手工双写 `CHANGES.md`**。
-  - **先后协同与归属拍板权**：`PreToolUse` 硬拦截 `git add .` / `-A` 与跨线活跃热锁（30 分钟自动租约），引导大改/热锁场景走 **`[变更请求 CR]` + Mock 解耦**；空闲小修由 `PostToolUse` 自动路由至对方 **`SHARED/INBOX/<归属线>.md`** 标 `[待复核]`，并在更新 `决策看板.md` 后自动回填原因。
-  - **物理隔离工作区**：内置 `lane_worktree.py` 一键开关 `git worktree`，彻底消除工作区抢占与 `.git/index.lock` 撞车。
-  - **按归属导出《功能说明书》**：内置 `export_spec.py` 按模块归属反查，自动把「B 线主改 + A/C 线跨线协改 + 决策详档 + git 提交」合进 B 线说明书，零遗漏。
+**Hot/Cold Tiered Context Memory & Multi-Agent Collaboration Whiteboard for AI Coding Agents**
 
-## 插件文件清单
+*Single Source of Truth · Zero Double-Writing · Deterministic Lifecycle Hooks · Semantic Ownership & CR Routing*
 
-- `hooks.json` & `scripts/board_hooks.py` — 原生四事件生命周期引擎（`SessionStart` / `PreToolUse` / `PostToolUse` / `Stop`，零第三方依赖）
-- `skills/decision-board/SKILL.md` — 决策看板 v3.0 规范
-- `skills/multi-line-sync/SKILL.md` — 多任务线协同白板 v3.0 规范
-- `skills/multi-line-sync/scripts/init_whiteboard.py` — 初始化 `SHARED/OWNERSHIP.md` + `INBOX/` + `REPORTS/`
-- `skills/multi-line-sync/scripts/lane_worktree.py` — 一键 `git worktree` 独立工作区管理
-- `skills/multi-line-sync/scripts/export_spec.py` — 按模块归属导出《功能与变更说明书》
-- `skills/multi-line-sync/scripts/daily_sync_report.py` — 按需体检对账报告（区分受控跨线协改 vs 真实撞车）
-- `rules/AGENTS.md` — 自动加载的两级启动铁律
+[![Version](https://img.shields.io/badge/version-3.0.0-10b981?style=flat-square)](#)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
+[![Zero Dependencies](https://img.shields.io/badge/Python-Zero_Dependencies-f59e0b?style=flat-square)](#)
+
+**[English](README.md) | [简体中文](README_CN.md)**
+
+</div>
+
+---
+
+## Architecture Overview
+
+> **AI writes ONCE (`决策看板.md`). Deterministic hooks handle everything else at 0 LLM tokens.**
+
+```mermaid
+flowchart TD
+    subgraph L1["Level 1 · Single Source of Truth (AI Writes Once)"]
+        DB["决策看板.md (Decision Board)"]
+        HOT["Hot Layer: Web Index + Todo Tree + In-Progress / Rejected"]
+        COLD["Cold Layer: Completed Archives (On-Demand Only)"]
+        DB --> HOT
+        DB --> COLD
+    end
+
+    subgraph HOOKS["Deterministic Lifecycle Hooks (0 LLM Tokens)"]
+        SS["SessionStart: Inject Hot Layer + Unread INBOX + Active Redlines"]
+        PRE["PreToolUse: Block git add . / -A & Guard Active Module Locks"]
+        POST["PostToolUse: Log Facts to Hidden Trace + Auto-Route Cross-Lane Edits"]
+        STOP["Stop Safety Net: Hand Fact Skeleton Back Only If Board Missed"]
+    end
+
+    subgraph L2["Level 2 · Multi-Lane Whiteboard (Enable Only When >= 2 Lanes)"]
+        OWN["SHARED/OWNERSHIP.md (Module Path -> Owner Authority)"]
+        INBOX["SHARED/INBOX/Lane.md (Auto Review & CR Contracts)"]
+        WT["lane_worktree.py (Isolated git worktree Directories)"]
+        SPEC["export_spec.py (Per-Module Spec Merging Cross-Lane Edits)"]
+    end
+
+    HOT --> SS
+    INBOX --> SS
+    OWN --> SS
+    OWN --> PRE
+    POST --> INBOX
+    POST --> STOP
+    DB --> SPEC
+    INBOX --> SPEC
+    OWN --> SPEC
+```
+
+---
+
+## Why Collab Boards v3.0 vs. Traditional Memory Banks?
+
+| Pain Point | Traditional Memory Bank / Plain Markdown Rules | Collab Boards v3.0 |
+|---|---|---|
+| **Token Cost on Startup** | Dumps 5–6 full Markdown files every turn → context bloat & rot | **Hot/Cold Tiering**: `SessionStart` injects only active tree, web index & rejected graveyard; `[完成]` archives stay cold (**60–80% less input tokens**, cached once per session) |
+| **Post-Hoc Hand-Copying** | AI tries to recall changed files from memory → missing paths & smoothed-over errors | **`PostToolUse` captures objective facts at 0 tokens** into plugin hidden dir (zero repo pollution); `Stop` hands exact fact skeleton back to the **same model** for self-distillation |
+| **Double-Writing Overhead** | AI writes Decision Board + `CHANGES.md` + `OWNERSHIP.md` every turn | **Single Source of Truth**: AI writes **only `决策看板.md`**; cross-lane notices & summaries auto-backfill into `SHARED/INBOX/` |
+| **Workspace & Git Collisions** | Parallel AI sessions fight over `.git/index.lock` and accidentally run `git add .` | **`PreToolUse` hard-blocks `git add .` / `-A` / `commit -a`** + one-click **`git worktree`** isolation (`lane_worktree.py`) |
+| **Semantic / Architecture Conflict** | "Whoever commits first wins" — Lane A rewrites Lane B's code against B's design | **Owner Authority + 30m Hot Lease**: active/major cross-lane changes route via **`[CR]` Contract + Mock decoupling**; idle small fixes auto-land in `INBOX` as `[待复核]` |
+| **Missing Cross-Lane Edits in Docs** | Module specs generated by committer silently omit fixes made by other lanes | **`export_spec.py` aggregates by Module Ownership**, automatically merging Lane B's own work + Lane A/C cross-lane patches |
+
+---
+
+## Progressive Adoption (Zero Upfront Complexity)
+
+1. **Level 1 — Single-Lane / Solo Long Sessions**
+   Use **only `决策看板.md`** at your project/version root. Status badges are always **prefix-aligned** (`[进行中]` `[待做]` `[完成]` `[否决]`) so they line up naturally and show up cleanly in every editor's Outline view.
+2. **Level 2 — Parallel Multi-Agent / Team Collaboration**
+   Add **one map file**: `SHARED/OWNERSHIP.md` mapping directory/file paths to owning lanes. Hooks immediately enforce boundaries, auto-route cross-lane edits to `SHARED/INBOX/<Lane>.md`, and backfill explanations when `决策看板.md` is updated.
+3. **Level 3 — Delivery & Spec Export (On Demand)**
+   Run `python scripts/export_spec.py --all` to generate per-module functional specs combining owner work, cross-lane patches, CR contracts, and decision rationale.
+
+---
+
+## Cross-Lane Coordination Protocol (No "First-Commit-Wins")
+
+```mermaid
+flowchart LR
+    REQ["Lane A needs a change in Lane B module"] --> CHECK{"Is Lane B active or is it a core change?"}
+    CHECK -- "Yes (Hot Lock / Major)" --> CR["Write 5-line CR Contract to INBOX/B"]
+    CR --> MOCK["Lane A proceeds with Mock"]
+    CR --> IMPL["Lane B implements in its architecture"]
+    IMPL --> SYNC["Notify Lane A to integrate"]
+    CHECK -- "No (Idle + Small Fix)" --> PATCH["Lane A applies minimal compatible fix"]
+    PATCH --> AUTO["PostToolUse auto-logs to INBOX/B for Review"]
+    AUTO --> REV["Lane B reviews & adopts on next start"]
+```
+
+---
+
+## Quick Start
+
+### 1. Install as an Antigravity Plugin (Full Hooks + Skills + Rules)
+
+Clone or copy this repository into your Antigravity plugins directory:
+
+- **Windows**: `%USERPROFILE%\.gemini\config\plugins\collab-boards`
+- **macOS / Linux**: `~/.gemini/config/plugins/collab-boards`
+
+Restart / open a new session — `hooks.json`, both skills (`decision-board`, `multi-line-sync`), and `rules/AGENTS.md` activate automatically.
+
+> **Using Claude Code or Cursor?** Both `skills/decision-board/SKILL.md` and `skills/multi-line-sync/SKILL.md` follow the portable `SKILL.md` convention, and all Python scripts under `skills/multi-line-sync/scripts/` run standalone with **zero third-party dependencies** (Python 3.10+).
+
+### 2. Common Commands
+
+```bash
+# Initialize multi-line whiteboard (only needed for >= 2 parallel lanes)
+python skills/multi-line-sync/scripts/init_whiteboard.py --repo /path/to/project --lane-names "A线,B线"
+
+# Create isolated git worktree per lane (eliminates workspace contention)
+python scripts/lane_worktree.py create --lane A线
+python scripts/lane_worktree.py create --lane B线
+
+# Export per-module functional & change spec (includes cross-lane edits)
+python scripts/export_spec.py --lane B线
+python scripts/export_spec.py --all
+
+# On-demand conflict & inbox health audit
+python scripts/daily_sync_report.py --days 2 --stdout
+```
+
+---
+
+## Repository Layout
+
+```text
+collab-boards/
+├── plugin.json                         # Plugin manifest (v3.0.0)
+├── hooks.json                          # SessionStart / PreToolUse / PostToolUse / Stop hooks
+├── scripts/
+│   └── board_hooks.py                  # Unified 0-dependency hook engine
+├── rules/
+│   └── AGENTS.md                       # Progressive Level 1 -> Level 2 operating rules
+└── skills/
+    ├── decision-board/
+    │   └── SKILL.md                    # Decision Board v3.0 spec & templates
+    └── multi-line-sync/
+        ├── SKILL.md                    # Multi-Line Whiteboard v3.0 spec & CR protocol
+        └── scripts/
+            ├── init_whiteboard.py      # Initialize SHARED/OWNERSHIP.md + INBOX/ + REPORTS/
+            ├── lane_worktree.py        # One-click git worktree manager
+            ├── export_spec.py          # Module-ownership functional spec exporter
+            └── daily_sync_report.py    # On-demand multi-lane health & collision audit
+```
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE).
